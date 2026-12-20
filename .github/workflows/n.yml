@@ -1,0 +1,21 @@
+name: nightly
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+concurrency: { group: n, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - run: |
+          git config user.name bot; git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth=1 origin cache; then git worktree add c FETCH_HEAD && git -C c switch -c cache; else git worktree add --orphan -b cache c; fi
+      - env: { T: "${{ secrets.T }}" }
+        run: python3 -I run.py ${{ (github.event.schedule == '41 6 * * *' || github.event_name == 'workflow_dispatch') && 'daily' || 'run' }} c /tmp/w > /dev/null
+      - run: cd c && git add -A && (git diff --cached --quiet || git commit -qm sync) && git push -q origin cache
